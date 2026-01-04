@@ -22,6 +22,11 @@ set(CMAKE_C_STANDARD   11)
 set(CMAKE_C_STANDARD_REQUIRED   ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+include(cmake/HunterGate.cmake)
+HunterGate(
+    URL "https://github.com/mloccy/hunter/archive/refs/tags/v0.25.70.tar.gz"
+    SHA1 "e14eb8fa0e5012826a0708d4dcbf5f191c8824cf"
+    LOCAL)
 
 if (UNIX)
     if (NOT CMAKE_C_COMPILER)
@@ -64,12 +69,16 @@ set(PROJECT_NAME ispc)
 set(ISPC_BUILD TRUE)
 project(${PROJECT_NAME})
 
-## Check PIE support
-include(CheckPIESupported)
-check_pie_supported(OUTPUT_VARIABLE CHECK_PIE_OUTPUT LANGUAGES CXX)
-if(NOT CMAKE_CXX_LINK_PIE_SUPPORTED)
-    message(WARNING "PIE is not supported at link time: ${CHECK_PIE_OUTPUT}.\n"
-                    "PIE link options will not be passed to linker.")
+hunter_add_package(LLVM)
+
+if (NOT MSVC) # MSVC does not support any form of Position Independent Code so this is not needed
+    ## Check PIE support
+    include(CheckPIESupported)
+    check_pie_supported(OUTPUT_VARIABLE CHECK_PIE_OUTPUT LANGUAGES CXX)
+    if(NOT CMAKE_CXX_LINK_PIE_SUPPORTED)
+        message(WARNING "PIE is not supported at link time: ${CHECK_PIE_OUTPUT}.\n"
+                        "PIE link options will not be passed to linker.")
+    endif()
 endif()
 
 # Use solution folders.
@@ -92,7 +101,6 @@ else(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release")
     message(STATUS "Build type not specified: Use Release by default.")
 endif(CMAKE_BUILD_TYPE)
-
 
 option(ISPC_INCLUDE_EXAMPLES "Generate build targets for the ISPC examples" ON)
 option(ISPC_INCLUDE_DPCPP_EXAMPLES "Generate build targets for the ISPC/DPCPP interoperability examples" OFF)
@@ -336,39 +344,53 @@ find_package(Python3 REQUIRED)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-find_package(BISON 3.0 REQUIRED)
-    if (BISON_FOUND)
-        set(BISON_INPUT src/parse.yy)
-        set(BISON_CPP_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.cc)
-        set(BISON_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.hh
-                         ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.output)
-        add_custom_command (
-            OUTPUT ${BISON_CPP_OUTPUT} ${BISON_OUTPUT}
-            COMMAND ${BISON_EXECUTABLE} -d -t -v
-                --output=${BISON_CPP_OUTPUT}
-                ${BISON_INPUT}
-            MAIN_DEPENDENCY ${BISON_INPUT}
-            COMMENT "Generating parse.cc"
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-        # Create explicit target to ensure parser generation completes before compilation
-        add_custom_target(generate-parser DEPENDS ${BISON_CPP_OUTPUT} ${BISON_OUTPUT})
-    endif()
+find_package(BISON 3.0)
 
-find_package(FLEX 2.6 REQUIRED)
-    if (FLEX_FOUND)
-        set(FLEX_INPUT  src/lex.ll)
-        set(FLEX_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/lex.cpp)
-        add_custom_command(
-            OUTPUT ${FLEX_OUTPUT}
-            COMMAND ${FLEX_EXECUTABLE}
-                --outfile=${FLEX_OUTPUT}
-                ${FLEX_INPUT}
-            MAIN_DEPENDENCY ${FLEX_INPUT}
-            COMMENT "Generating lex.cpp"
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        )
+if (NOT BISON_FOUND)
+    if (WIN32)
+        hunter_add_package(flex)
+    else()
+        hunter_add_package(bison)
     endif()
+    find_package(BISON 3.0 REQUIRED)
+
+endif()
+if (BISON_FOUND)
+    set(BISON_INPUT src/parse.yy)
+    set(BISON_CPP_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.cc)
+    set(BISON_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.hh
+                        ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/parse.output)
+    add_custom_command (
+        OUTPUT ${BISON_CPP_OUTPUT} ${BISON_OUTPUT}
+        COMMAND ${BISON_EXECUTABLE} -d -t -v
+            --output=${BISON_CPP_OUTPUT}
+            ${BISON_INPUT}
+        MAIN_DEPENDENCY ${BISON_INPUT}
+        COMMENT "Generating parse.cc"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+)
+    # Create explicit target to ensure parser generation completes before compilation
+    add_custom_target(generate-parser DEPENDS ${BISON_CPP_OUTPUT} ${BISON_OUTPUT})
+endif()
+
+find_package(FLEX 2.6)
+if (NOT FLEX_FOUND AND NOT WIN32)
+    hunter_add_package(flex)
+    find_package(FLEX 2.6 REQUIRED)
+endif()
+if (FLEX_FOUND)
+    set(FLEX_INPUT  src/lex.ll)
+    set(FLEX_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/lex.cpp)
+    add_custom_command(
+        OUTPUT ${FLEX_OUTPUT}
+        COMMAND ${FLEX_EXECUTABLE}
+            --outfile=${FLEX_OUTPUT}
+            ${FLEX_INPUT}
+        MAIN_DEPENDENCY ${FLEX_INPUT}
+        COMMENT "Generating lex.cpp"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+endif()
 
 if (NOT X86_ENABLED AND NOT ARM_ENABLED AND NOT RISCV_ENABLED AND NOT WASM_ENABLED AND NOT XE_ENABLED)
   message( FATAL_ERROR "Either X86, ARM, RISC-V, WASM or XE targets need to be enabled.")

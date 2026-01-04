@@ -32,7 +32,16 @@ endfunction()
 
 find_program(M4_EXECUTABLE m4)
 if (NOT M4_EXECUTABLE)
-    message(FATAL_ERROR "Failed to find M4 macro processor" )
+    if (WIN32)
+        hunter_add_package(m4-win32)
+    find_program(M4_EXECUTABLE m4)
+    if (NOT M4_EXECUTABLE)
+        message(FATAL_ERROR "Failed to find M4 macro processor with hunter" )
+    endif()
+
+    else()
+        message(FATAL_ERROR "Failed to find M4 macro processor" )
+    endif()
 endif()
 message(STATUS "M4 macro processor: " ${M4_EXECUTABLE})
 

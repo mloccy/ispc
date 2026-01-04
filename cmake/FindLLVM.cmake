@@ -6,12 +6,23 @@
 #
 # ispc FindLLVM.cmake
 #
-if (NOT LLVM_CONFIG_EXECUTABLE)
-    find_program(LLVM_CONFIG_EXECUTABLE NAMES llvm-config)
+find_package(LLVM CONFIG)
+
+if (NOT LLVM_FOUND)
+    if (NOT LLVM_CONFIG_EXECUTABLE)
+        find_program(LLVM_CONFIG_EXECUTABLE NAMES llvm-config)
+        if (NOT LLVM_CONFIG_EXECUTABLE)
+            message(FATAL_ERROR "Failed to find llvm-config")
+        endif()
+    endif()
+else()
+    find_program(LLVM_CONFIG_EXECUTABLE NO_DEFAULT_PATH NO_CMAKE_ENVIRONMENT_PATH NAMES llvm-config PATHS "${LLVM_ROOT}/bin")
     if (NOT LLVM_CONFIG_EXECUTABLE)
         message(FATAL_ERROR "Failed to find llvm-config")
     endif()
+
 endif()
+
 message(STATUS "LLVM_CONFIG_EXECUTABLE: ${LLVM_CONFIG_EXECUTABLE}")
 # It is better to use cmake_path here if we are OK to raise CMake version up to 3.20.
 # cmake_path(GET LLVM_CONFIG_EXECUTABLE PARENT_PATH LLVM_TOOLS_BINARY_DIR)
